@@ -71,8 +71,15 @@ export function AuthProvider({ children }) {
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
-  async function login(credentials) {
+  async function login(credentials, expectedRole) {
     const data = await loginRequest(credentials);
+    if (expectedRole && data.user?.role !== expectedRole) {
+      throw new Error(
+        expectedRole === 'doctor'
+          ? 'Access denied. This portal is restricted to authorized doctors.'
+          : 'Clinician accounts must sign in through the Doctor Login portal.'
+      );
+    }
     return persistSession(data);
   }
 

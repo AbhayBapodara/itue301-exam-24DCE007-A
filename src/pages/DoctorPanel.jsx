@@ -56,7 +56,7 @@ export default function DoctorPanel() {
         if (!active) return;
         if (err.status === 401) {
           logout();
-          navigate('/', { replace: true });
+          navigate('/doctor/login', { replace: true });
           return;
         }
         setError(err.message || 'Unable to load clinic queue.');

@@ -10,9 +10,10 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   async function handleLogout() {
+    const previousRole = role;
     await logout();
     setMenuOpen(false);
-    navigate('/');
+    navigate(previousRole === 'doctor' ? '/doctor/login' : '/');
   }
 
   function closeMenu() {
@@ -51,16 +52,27 @@ export default function Navbar() {
         <div className={`nav-desktop-group ${menuOpen ? 'is-open' : ''}`}>
           <nav className="nav-links" aria-label="Main navigation">
             {!isAuthenticated && (
-              <NavLink
-                to="/"
-                end
-                className={({ isActive }) =>
-                  `nav-item ${isActive ? 'active' : ''}`
-                }
-                onClick={closeMenu}
-              >
-                Portal Login
-              </NavLink>
+              <>
+                <NavLink
+                  to="/"
+                  end
+                  className={({ isActive }) =>
+                    `nav-item ${isActive ? 'active' : ''}`
+                  }
+                  onClick={closeMenu}
+                >
+                  Patient Login
+                </NavLink>
+                <NavLink
+                  to="/doctor/login"
+                  className={({ isActive }) =>
+                    `nav-item ${isActive ? 'active' : ''}`
+                  }
+                  onClick={closeMenu}
+                >
+                  Doctor Login
+                </NavLink>
+              </>
             )}
 
             {isAuthenticated && role === 'patient' && (

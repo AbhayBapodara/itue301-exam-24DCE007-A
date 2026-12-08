@@ -4,6 +4,7 @@ import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import BookAppointmentPage from './pages/BookAppointmentPage';
+import DoctorLoginPage from './pages/DoctorLoginPage';
 import LoginPage from './pages/LoginPage';
 import MyAppointmentsPage from './pages/MyAppointmentsPage';
 
@@ -27,6 +28,7 @@ export default function App() {
         <main className="page-container">
           <Routes>
             <Route path="/" element={<LoginPage />} />
+            <Route path="/doctor/login" element={<DoctorLoginPage />} />
 
             <Route
               path="/book"
@@ -49,7 +51,10 @@ export default function App() {
             <Route
               path="/doctor"
               element={
-                <ProtectedRoute allowedRoles={['doctor']}>
+                <ProtectedRoute
+                  allowedRoles={['doctor']}
+                  redirectTo="/doctor/login"
+                >
                   <Suspense fallback={<DoctorSuspenseFallback />}>
                     <DoctorPanel />
                   </Suspense>

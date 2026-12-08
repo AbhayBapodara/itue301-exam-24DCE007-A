@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import './LoginPage.css';
 
@@ -27,13 +27,6 @@ export default function LoginPage() {
     setError('');
   }
 
-  function fillDoctorCredentials() {
-    setAuthMode('login');
-    setEmail('doctor@medislot.clinic');
-    setPassword('Doctor@123');
-    setError('');
-  }
-
   async function handleSubmit(event) {
     event.preventDefault();
     setError('');
@@ -50,22 +43,24 @@ export default function LoginPage() {
 
     setSubmitting(true);
     try {
-      const session =
-        authMode === 'register'
-          ? await register({
-              name: name.trim(),
-              email: email.trim(),
-              phone: phone.trim(),
-              password,
-            })
-          : await login({
-              email: email.trim(),
-              password,
-            });
+      if (authMode === 'register') {
+        await register({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          password,
+        });
+      } else {
+        await login(
+          {
+            email: email.trim(),
+            password,
+          },
+          'patient'
+        );
+      }
 
-      navigate(session.role === 'doctor' ? '/doctor' : '/book', {
-        replace: true,
-      });
+      navigate('/book', { replace: true });
     } catch (err) {
       setError(err.message || 'Authentication failed. Please try again.');
     } finally {
@@ -76,14 +71,14 @@ export default function LoginPage() {
   return (
     <section className="login-layout animate-in">
       <div className="login-editorial">
-        <span className="eyebrow">MediSlot Clinic Portal</span>
+        <span className="eyebrow">MediSlot Patient Portal</span>
         <h1 className="login-headline">
-          Calm, structured outpatient scheduling for patients and clinicians.
+          Calm, structured outpatient scheduling for your clinic visits.
         </h1>
         <p className="login-lead">
           Reserve morning consultation slots, review transparent in-person or
-          telehealth fees before confirming, and coordinate live clinic queues
-          from a single focused workspace.
+          telehealth fees before confirming, and manage your upcoming
+          appointments from one focused patient workspace.
         </p>
 
         <div className="clinic-pillars">
@@ -112,20 +107,29 @@ export default function LoginPage() {
           <div className="pillar-row">
             <span className="pillar-index">03</span>
             <div>
-              <h2 className="pillar-title">Role-Isolated Clinical Access</h2>
+              <h2 className="pillar-title">Self-Service Schedule Ledger</h2>
               <p className="pillar-desc">
-                Patients register, book, and cancel appointments while
-                authenticated doctors manage live consultation statuses.
+                Filter your booked consultations by status or visit type and
+                cancel upcoming booked slots anytime before check-in.
               </p>
             </div>
           </div>
         </div>
 
         <div className="api-notice">
-          <strong>Clinician Access:</strong> New registrations always create a{' '}
-          <code>patient</code> account. Use the seeded clinician credentials (
-          <code>doctor@medislot.clinic</code> / <code>Doctor@123</code>) to
-          access the Doctor Panel.
+          <strong>Are you a clinician?</strong> Physicians and clinic doctors
+          sign in through the dedicated{' '}
+          <Link
+            to="/doctor/login"
+            style={{
+              color: 'var(--primary)',
+              fontWeight: 600,
+              textDecoration: 'underline',
+            }}
+          >
+            Doctor Portal Login
+          </Link>
+          .
         </div>
       </div>
 
@@ -134,12 +138,12 @@ export default function LoginPage() {
           <h2 className="login-panel-title">
             {authMode === 'register'
               ? 'Create patient account'
-              : 'Sign in to your portal'}
+              : 'Patient sign in'}
           </h2>
           <p className="login-panel-sub">
             {authMode === 'register'
               ? 'Register with your contact details to book clinic slots.'
-              : 'Sign in with your registered patient or clinician credentials.'}
+              : 'Sign in with your registered patient email and password.'}
           </p>
         </div>
 
@@ -229,7 +233,7 @@ export default function LoginPage() {
 
           <div>
             <label htmlFor="login-email" className="field-label">
-              Email Address
+              Patient Email
             </label>
             <input
               id="login-email"
@@ -274,21 +278,9 @@ export default function LoginPage() {
                 : 'Signing in...'
               : authMode === 'register'
               ? 'Register & Continue'
-              : 'Sign In to MediSlot'}
+              : 'Sign In to Patient Portal'}
           </button>
         </form>
-
-        <div className="demo-hint">
-          <span>Testing Doctor Panel?</span>
-          <button
-            type="button"
-            className="btn btn-outline"
-            style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem' }}
-            onClick={fillDoctorCredentials}
-          >
-            Fill Seeded Doctor Login
-          </button>
-        </div>
       </div>
     </section>
   );
