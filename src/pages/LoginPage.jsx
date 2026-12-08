@@ -4,23 +4,33 @@ import { useAuth } from '../context/AuthContext';
 import './LoginPage.css';
 
 export default function LoginPage() {
-  const { user, role: activeRole, isAuthenticated, login, logout } = useAuth();
+  const {
+    user,
+    role: activeRole,
+    isAuthenticated,
+    login,
+    register,
+    logout,
+  } = useAuth();
   const navigate = useNavigate();
 
-  const [selectedRole, setSelectedRole] = useState('patient');
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  function fillDemoCredentials(targetRole) {
-    setSelectedRole(targetRole);
-    setEmail(
-      targetRole === 'doctor'
-        ? 'ananya.deshmukh@medislot.clinic'
-        : 'aarav.patel@medislot.clinic'
-    );
-    setPassword('clinic-demo-123');
+  function switchMode(mode) {
+    setAuthMode(mode);
+    setError('');
+  }
+
+  function fillDoctorCredentials() {
+    setAuthMode('login');
+    setEmail('doctor@medislot.clinic');
+    setPassword('Doctor@123');
     setError('');
   }
 
@@ -28,24 +38,36 @@ export default function LoginPage() {
     event.preventDefault();
     setError('');
 
-    if (!email.trim() || !password.trim()) {
+    if (authMode === 'register') {
+      if (!name.trim() || !email.trim() || !phone.trim() || !password) {
+        setError('Please complete name, email, phone, and password.');
+        return;
+      }
+    } else if (!email.trim() || !password) {
       setError('Please enter both your email address and password.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const session = await login({
-        email: email.trim(),
-        password,
-        role: selectedRole,
-      });
+      const session =
+        authMode === 'register'
+          ? await register({
+              name: name.trim(),
+              email: email.trim(),
+              phone: phone.trim(),
+              password,
+            })
+          : await login({
+              email: email.trim(),
+              password,
+            });
 
       navigate(session.role === 'doctor' ? '/doctor' : '/book', {
         replace: true,
       });
     } catch (err) {
-      setError(err.message || 'Unable to sign in right now.');
+      setError(err.message || 'Authentication failed. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -70,8 +92,8 @@ export default function LoginPage() {
             <div>
               <h2 className="pillar-title">Dedicated Morning Slot Cadence</h2>
               <p className="pillar-desc">
-                Thirty-minute outpatient windows from 09:00 to 12:30 with clear
-                visit mode selection.
+                Thirty-minute outpatient windows from 09:00 to 12:30 with
+                double-booking protection enforced on the server.
               </p>
             </div>
           </div>
@@ -82,7 +104,7 @@ export default function LoginPage() {
               <h2 className="pillar-title">Transparent Visit Fee Calculation</h2>
               <p className="pillar-desc">
                 In-person visits follow standard specialist tariffs; video
-                consultations are automatically set at 80% of the clinic fee.
+                consultations are calculated at 80% of the clinic fee.
               </p>
             </div>
           </div>
@@ -92,26 +114,32 @@ export default function LoginPage() {
             <div>
               <h2 className="pillar-title">Role-Isolated Clinical Access</h2>
               <p className="pillar-desc">
-                Patients manage bookings and cancellations while verified doctors
-                update live check-in and consultation statuses.
+                Patients register, book, and cancel appointments while
+                authenticated doctors manage live consultation statuses.
               </p>
             </div>
           </div>
         </div>
 
         <div className="api-notice">
-          <strong>Frontend Service Mode:</strong> API service modules are
-          structured for backend endpoints (<code>/api/auth</code>,{' '}
-          <code>/api/appointments</code>) with local placeholder responses until
-          the backend server is connected.
+          <strong>Clinician Access:</strong> New registrations always create a{' '}
+          <code>patient</code> account. Use the seeded clinician credentials (
+          <code>doctor@medislot.clinic</code> / <code>Doctor@123</code>) to
+          access the Doctor Panel.
         </div>
       </div>
 
       <div className="surface-card login-panel">
         <div className="login-panel-header">
-          <h2 className="login-panel-title">Sign in to your portal</h2>
+          <h2 className="login-panel-title">
+            {authMode === 'register'
+              ? 'Create patient account'
+              : 'Sign in to your portal'}
+          </h2>
           <p className="login-panel-sub">
-            Choose your account role to access MediSlot.
+            {authMode === 'register'
+              ? 'Register with your contact details to book clinic slots.'
+              : 'Sign in with your registered patient or clinician credentials.'}
           </p>
         </div>
 
@@ -141,43 +169,73 @@ export default function LoginPage() {
           </div>
         )}
 
-        <div className="role-switch" role="tablist" aria-label="Account role">
+        <div className="role-switch" role="tablist" aria-label="Authentication mode">
           <button
             type="button"
             role="tab"
-            aria-selected={selectedRole === 'patient'}
-            className={`role-tab ${selectedRole === 'patient' ? 'is-active' : ''}`}
-            onClick={() => setSelectedRole('patient')}
+            aria-selected={authMode === 'login'}
+            className={`role-tab ${authMode === 'login' ? 'is-active' : ''}`}
+            onClick={() => switchMode('login')}
           >
-            Patient Portal
+            Sign In
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={selectedRole === 'doctor'}
-            className={`role-tab ${selectedRole === 'doctor' ? 'is-active' : ''}`}
-            onClick={() => setSelectedRole('doctor')}
+            aria-selected={authMode === 'register'}
+            className={`role-tab ${authMode === 'register' ? 'is-active' : ''}`}
+            onClick={() => switchMode('register')}
           >
-            Doctor Portal
+            Register Patient
           </button>
         </div>
 
         <form className="login-form" onSubmit={handleSubmit}>
           {error && <div className="form-error">{error}</div>}
 
+          {authMode === 'register' && (
+            <>
+              <div>
+                <label htmlFor="register-name" className="field-label">
+                  Full Name
+                </label>
+                <input
+                  id="register-name"
+                  type="text"
+                  className="field-control"
+                  placeholder="Aarav Patel"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoComplete="name"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="register-phone" className="field-label">
+                  Phone Number
+                </label>
+                <input
+                  id="register-phone"
+                  type="tel"
+                  className="field-control"
+                  placeholder="9876543210"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  autoComplete="tel"
+                />
+              </div>
+            </>
+          )}
+
           <div>
             <label htmlFor="login-email" className="field-label">
-              {selectedRole === 'doctor' ? 'Clinician Email' : 'Patient Email'}
+              Email Address
             </label>
             <input
               id="login-email"
               type="email"
               className="field-control"
-              placeholder={
-                selectedRole === 'doctor'
-                  ? 'doctor@medislot.clinic'
-                  : 'patient@medislot.clinic'
-              }
+              placeholder="name@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
@@ -192,10 +250,16 @@ export default function LoginPage() {
               id="login-password"
               type="password"
               className="field-control"
-              placeholder="Enter password"
+              placeholder={
+                authMode === 'register'
+                  ? 'Minimum 6 characters'
+                  : 'Enter password'
+              }
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
+              autoComplete={
+                authMode === 'register' ? 'new-password' : 'current-password'
+              }
             />
           </div>
 
@@ -205,31 +269,25 @@ export default function LoginPage() {
             disabled={submitting}
           >
             {submitting
-              ? 'Signing in...'
-              : `Enter ${selectedRole === 'doctor' ? 'Doctor Panel' : 'Patient Portal'}`}
+              ? authMode === 'register'
+                ? 'Creating Account...'
+                : 'Signing in...'
+              : authMode === 'register'
+              ? 'Register & Continue'
+              : 'Sign In to MediSlot'}
           </button>
         </form>
 
         <div className="demo-hint">
-          <span>Quick fill sample credentials:</span>
-          <div style={{ display: 'flex', gap: '0.45rem' }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem' }}
-              onClick={() => fillDemoCredentials('patient')}
-            >
-              Patient Demo
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline"
-              style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem' }}
-              onClick={() => fillDemoCredentials('doctor')}
-            >
-              Doctor Demo
-            </button>
-          </div>
+          <span>Testing Doctor Panel?</span>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem' }}
+            onClick={fillDoctorCredentials}
+          >
+            Fill Seeded Doctor Login
+          </button>
         </div>
       </div>
     </section>

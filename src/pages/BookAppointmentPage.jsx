@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { formatDateDDMMYYYY } from '../components/AppointmentCard';
-import { useAppointments } from '../context/AppointmentContext';
 import { useAuth } from '../context/AuthContext';
-import { TIME_SLOTS } from '../services/mockData';
+import { createAppointment, getDoctors } from '../services/appointmentService';
+import { TIME_SLOTS } from '../services/constants';
 import './BookAppointmentPage.css';
 
 function getTodayISO() {
@@ -15,10 +15,12 @@ function getTodayISO() {
 }
 
 export default function BookAppointmentPage() {
-  const { user } = useAuth();
-  const { doctors, bookAppointment, loading } = useAppointments();
+  const { user, token, logout } = useAuth();
+  const navigate = useNavigate();
 
-  const [doctorId, setDoctorId] = useState('doc-1');
+  const [doctors, setDoctors] = useState([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
+  const [doctorId, setDoctorId] = useState('');
   const [date, setDate] = useState(getTodayISO);
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]);
   const [visitType, setVisitType] = useState('in-person');
@@ -26,8 +28,39 @@ export default function BookAppointmentPage() {
   const [confirmation, setConfirmation] = useState(null);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadDoctors() {
+      setLoadingDoctors(true);
+      setError('');
+      try {
+        const list = await getDoctors();
+        if (!active) return;
+        setDoctors(list);
+        if (list.length > 0) {
+          const firstAvailable = list.find((doc) => doc.isAvailable) || list[0];
+          setDoctorId(firstAvailable._id);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.message || 'Unable to load clinic doctors.');
+        }
+      } finally {
+        if (active) {
+          setLoadingDoctors(false);
+        }
+      }
+    }
+
+    loadDoctors();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const selectedDoctor =
-    doctors.find((doc) => doc.id === doctorId) || doctors[0] || null;
+    doctors.find((doc) => doc._id === doctorId) || doctors[0] || null;
 
   // Derived payable fee calculated directly during rendering (not stored in state)
   const baseConsultationFee = selectedDoctor
@@ -50,18 +83,23 @@ export default function BookAppointmentPage() {
 
     setSubmitting(true);
     try {
-      const created = await bookAppointment({
-        patientName: user?.name || 'Patient',
-        doctorId: selectedDoctor.id,
-        doctorName: selectedDoctor.name,
-        date,
-        timeSlot,
-        visitType,
-        fee: payableFee,
-      });
+      const created = await createAppointment(
+        {
+          doctorId: selectedDoctor._id,
+          date,
+          timeSlot,
+          visitType,
+        },
+        token
+      );
 
       setConfirmation(created);
     } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
       setError(err.message || 'Could not schedule appointment.');
     } finally {
       setSubmitting(false);
@@ -76,7 +114,8 @@ export default function BookAppointmentPage() {
           <h1 className="page-title">Book an Appointment</h1>
           <p className="page-subtitle">
             Select a specialist, morning consultation slot, and preferred visit
-            format. Telehealth video visits automatically apply an 80% fee rate.
+            format. Telehealth video visits apply an 80% fee rate verified on
+            the server.
           </p>
         </div>
 
@@ -90,7 +129,7 @@ export default function BookAppointmentPage() {
           <div>
             <strong>Appointment Confirmed — {confirmation.appointmentNo}</strong>
             <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>
-              {confirmation.doctorName} on{' '}
+              {confirmation.doctorId?.name || selectedDoctor?.name} on{' '}
               {formatDateDDMMYYYY(confirmation.date)} at {confirmation.timeSlot}{' '}
               ({confirmation.visitType === 'video' ? 'Video' : 'In-Person'}) · ₹
               {confirmation.fee}
@@ -115,15 +154,23 @@ export default function BookAppointmentPage() {
                 <select
                   id="doctor-select"
                   className="field-control"
-                  value={selectedDoctor?.id || doctorId}
+                  value={selectedDoctor?._id || doctorId}
                   onChange={(e) => setDoctorId(e.target.value)}
-                  disabled={loading || doctors.length === 0}
+                  disabled={loadingDoctors || doctors.length === 0}
                 >
-                  {doctors.map((doc) => (
-                    <option key={doc.id} value={doc.id}>
-                      {doc.name} — {doc.specialty} (₹{doc.consultationFee})
-                    </option>
-                  ))}
+                  {loadingDoctors ? (
+                    <option value="">Loading doctors...</option>
+                  ) : doctors.length === 0 ? (
+                    <option value="">No doctors available</option>
+                  ) : (
+                    doctors.map((doc) => (
+                      <option key={doc._id} value={doc._id}>
+                        {doc.name} — {doc.specialization} (₹
+                        {doc.consultationFee})
+                        {!doc.isAvailable ? ' [Unavailable]' : ''}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
@@ -186,7 +233,8 @@ export default function BookAppointmentPage() {
                     <span className="account-role">100% Fee</span>
                   </span>
                   <span className="visit-option-meta">
-                    Clinic consultation in {selectedDoctor?.room || 'specialist suite'}
+                    Clinic consultation with{' '}
+                    {selectedDoctor?.name || 'selected specialist'}
                   </span>
                 </label>
 
@@ -217,7 +265,7 @@ export default function BookAppointmentPage() {
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={submitting || !selectedDoctor}
+                disabled={submitting || loadingDoctors || !selectedDoctor}
               >
                 {submitting ? 'Confirming Slot...' : 'Confirm Appointment'}
               </button>
@@ -240,9 +288,19 @@ export default function BookAppointmentPage() {
               </span>
             </div>
             <div className="summary-item">
-              <span className="summary-key">Department</span>
+              <span className="summary-key">Specialization</span>
               <span className="summary-val">
-                {selectedDoctor ? selectedDoctor.specialty : '—'}
+                {selectedDoctor ? selectedDoctor.specialization : '—'}
+              </span>
+            </div>
+            <div className="summary-item">
+              <span className="summary-key">Availability</span>
+              <span className="summary-val">
+                {selectedDoctor
+                  ? selectedDoctor.isAvailable
+                    ? 'Available'
+                    : 'Unavailable'
+                  : '—'}
               </span>
             </div>
             <div className="summary-item">

@@ -1,18 +1,58 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import AppointmentCard from '../components/AppointmentCard';
-import { useAppointments } from '../context/AppointmentContext';
-import { APPOINTMENT_STATUSES, VISIT_TYPES } from '../services/mockData';
+import { useAuth } from '../context/AuthContext';
+import {
+  cancelAppointment,
+  getMyAppointments,
+} from '../services/appointmentService';
+import { APPOINTMENT_STATUSES, VISIT_TYPES } from '../services/constants';
 import './MyAppointmentsPage.css';
 
 export default function MyAppointmentsPage() {
-  const { appointments, loading, cancelByAppointmentNo } = useAppointments();
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
 
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [visitTypeFilter, setVisitTypeFilter] = useState('all');
   const [actionNotice, setActionNotice] = useState('');
 
-  // Combine both Status and Visit Type filters on the same appointments array
+  useEffect(() => {
+    let active = true;
+
+    async function loadAppointments() {
+      setLoading(true);
+      setError('');
+      try {
+        const list = await getMyAppointments(token);
+        if (active) {
+          setAppointments(list);
+        }
+      } catch (err) {
+        if (!active) return;
+        if (err.status === 401) {
+          logout();
+          navigate('/', { replace: true });
+          return;
+        }
+        setError('Unable to load your appointments. Please try again.');
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadAppointments();
+    return () => {
+      active = false;
+    };
+  }, [token, logout, navigate]);
+
+  // Combine both Status and Visit Type filters on the already fetched array
   const filteredAppointments = appointments.filter((appointment) => {
     const matchesStatus =
       statusFilter === 'all' || appointment.status === statusFilter;
@@ -23,8 +63,27 @@ export default function MyAppointmentsPage() {
   });
 
   async function handleCancel(appointmentNo) {
-    await cancelByAppointmentNo(appointmentNo);
-    setActionNotice(`Appointment ${appointmentNo} has been cancelled.`);
+    const target = appointments.find(
+      (item) => item.appointmentNo === appointmentNo
+    );
+    if (!target) return;
+
+    setError('');
+    try {
+      const updated = await cancelAppointment(target._id, token);
+      // Update only the cancelled appointment in state from the server response
+      setAppointments((prev) =>
+        prev.map((item) => (item._id === updated._id ? updated : item))
+      );
+      setActionNotice(`Appointment ${appointmentNo} has been cancelled.`);
+    } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+      setError(err.message || 'Unable to cancel appointment.');
+    }
   }
 
   function resetFilters() {
@@ -63,6 +122,12 @@ export default function MyAppointmentsPage() {
           >
             Dismiss
           </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="form-error" style={{ marginBottom: '1.25rem' }}>
+          {error}
         </div>
       )}
 
@@ -128,6 +193,11 @@ export default function MyAppointmentsPage() {
         <div className="surface-card empty-state">
           <p className="empty-state-desc">Loading appointments...</p>
         </div>
+      ) : error && appointments.length === 0 ? (
+        <div className="surface-card empty-state">
+          <h2 className="empty-state-title">Could not retrieve schedule</h2>
+          <p className="empty-state-desc">{error}</p>
+        </div>
       ) : filteredAppointments.length === 0 ? (
         <div className="surface-card empty-state">
           <h2 className="empty-state-title">No matching appointments</h2>
@@ -153,9 +223,9 @@ export default function MyAppointmentsPage() {
         <div className="appointments-list">
           {filteredAppointments.map((appointment) => (
             <AppointmentCard
-              key={appointment.appointmentNo}
+              key={appointment._id || appointment.appointmentNo}
               appointmentNo={appointment.appointmentNo}
-              doctorName={appointment.doctorName}
+              doctorName={appointment.doctorId?.name || 'Clinic Specialist'}
               date={appointment.date}
               timeSlot={appointment.timeSlot}
               visitType={appointment.visitType}

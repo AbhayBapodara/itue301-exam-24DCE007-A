@@ -1,21 +1,19 @@
-/**
- * API Client Configuration (Frontend Placeholder Layer)
- * ---------------------------------------------------------------------------
- * Backend endpoints are NOT connected yet. Service modules use this shared
- * configuration so real fetch() calls can be enabled once the backend exists.
- */
-
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+  import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
-export const IS_BACKEND_CONNECTED = false;
+let unauthorizedHandler = null;
 
-/**
- * Placeholder request wrapper showing expected headers and error handling
- * for future backend integration.
- */
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
 export async function apiRequest(endpoint, options = {}) {
-  const { token, headers = {}, ...restOptions } = options;
+  const {
+    token,
+    headers = {},
+    skipUnauthorizedHandler = false,
+    ...restOptions
+  } = options;
 
   const requestHeaders = {
     'Content-Type': 'application/json',
@@ -23,21 +21,29 @@ export async function apiRequest(endpoint, options = {}) {
     ...headers,
   };
 
-  if (!IS_BACKEND_CONNECTED) {
-    throw new Error(
-      `Backend not connected yet. Placeholder triggered for ${API_BASE_URL}${endpoint}`
-    );
-  }
-
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...restOptions,
     headers: requestHeaders,
   });
 
+  const data = await response.json().catch(() => ({}));
+
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.message || `Request failed (${response.status})`);
+    if (
+      response.status === 401 &&
+      !skipUnauthorizedHandler &&
+      typeof unauthorizedHandler === 'function'
+    ) {
+      unauthorizedHandler();
+    }
+
+    const error = new Error(
+      data.message || `Request failed with status ${response.status}`
+    );
+    error.status = response.status;
+    error.data = data;
+    throw error;
   }
 
-  return response.json();
+  return data;
 }

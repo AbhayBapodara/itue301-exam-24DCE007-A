@@ -1,5 +1,6 @@
-import { createContext, useContext, useState } from 'react';
-import { loginRequest, logoutRequest } from '../services/authService';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { setUnauthorizedHandler } from '../services/apiClient';
+import { loginRequest, registerRequest } from '../services/authService';
 
 const STORAGE_KEY = 'medislot_session';
 
@@ -27,31 +28,33 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(initialSession.token);
   const [role, setRole] = useState(initialSession.role);
 
-  async function login(credentials) {
-    const session = await loginRequest(credentials);
-
-    setUser(session.user);
-    setToken(session.token);
-    setRole(session.role);
+  function persistSession(sessionData) {
+    const userRole = sessionData.user?.role || null;
+    setUser(sessionData.user);
+    setToken(sessionData.token);
+    setRole(userRole);
 
     try {
       sessionStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          user: session.user,
-          token: session.token,
-          role: session.role,
+          user: sessionData.user,
+          token: sessionData.token,
+          role: userRole,
         })
       );
     } catch {
-      // Ignore storage quota errors in restricted browsers
+      // Ignore storage quota errors
     }
 
-    return session;
+    return {
+      user: sessionData.user,
+      token: sessionData.token,
+      role: userRole,
+    };
   }
 
-  async function logout() {
-    const activeToken = token;
+  const logout = useCallback(() => {
     setUser(null);
     setToken(null);
     setRole(null);
@@ -61,10 +64,21 @@ export function AuthProvider({ children }) {
     } catch {
       // Ignore storage errors
     }
+  }, []);
 
-    if (activeToken) {
-      await logoutRequest(activeToken).catch(() => {});
-    }
+  useEffect(() => {
+    setUnauthorizedHandler(logout);
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
+
+  async function login(credentials) {
+    const data = await loginRequest(credentials);
+    return persistSession(data);
+  }
+
+  async function register(formData) {
+    const data = await registerRequest(formData);
+    return persistSession(data);
   }
 
   const value = {
@@ -73,6 +87,7 @@ export function AuthProvider({ children }) {
     role,
     isAuthenticated: Boolean(token && user),
     login,
+    register,
     logout,
   };
 
