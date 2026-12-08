@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppointmentCard from '../components/AppointmentCard';
 import { useAuth } from '../context/AuthContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import {
   cancelAppointment,
   getMyAppointments,
@@ -10,6 +11,7 @@ import { APPOINTMENT_STATUSES, VISIT_TYPES } from '../services/constants';
 import './MyAppointmentsPage.css';
 
 export default function MyAppointmentsPage() {
+  useDocumentTitle('My Appointments — MediSlot');
   const { token, logout } = useAuth();
   const navigate = useNavigate();
 
