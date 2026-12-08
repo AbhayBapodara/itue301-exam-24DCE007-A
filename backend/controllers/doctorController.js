@@ -1,9 +1,23 @@
 import Doctor from '../models/Doctor.js';
+import cache, {
+  DOCTORS_CACHE_KEY,
+  DOCTORS_CACHE_TTL_SECONDS,
+} from '../utils/cache.js';
 
 export async function getDoctors(_req, res, next) {
   try {
-    const doctors = await Doctor.find().sort({ name: 1 });
-    res.status(200).json({ doctors });
+    const cachedDoctors = cache.get(DOCTORS_CACHE_KEY);
+
+    if (cachedDoctors) {
+      res.set('X-Cache', 'HIT');
+      return res.status(200).json({ doctors: cachedDoctors });
+    }
+
+    const doctors = await Doctor.find().sort({ name: 1 }).lean();
+    cache.set(DOCTORS_CACHE_KEY, doctors, DOCTORS_CACHE_TTL_SECONDS);
+
+    res.set('X-Cache', 'MISS');
+    return res.status(200).json({ doctors });
   } catch (error) {
     next(error);
   }
@@ -11,7 +25,12 @@ export async function getDoctors(_req, res, next) {
 
 export async function updateDoctor(req, res, next) {
   try {
-    const allowedFields = ['isAvailable', 'consultationFee', 'specialization', 'name'];
+    const allowedFields = [
+      'isAvailable',
+      'consultationFee',
+      'specialization',
+      'name',
+    ];
     const updates = {};
 
     for (const field of allowedFields) {
@@ -36,6 +55,9 @@ export async function updateDoctor(req, res, next) {
         message: 'Doctor not found.',
       });
     }
+
+    // Invalidate cached doctors list so subsequent GET reflects updated doctor data
+    cache.del(DOCTORS_CACHE_KEY);
 
     res.status(200).json({ doctor });
   } catch (error) {

@@ -172,6 +172,17 @@ export default function BookAppointmentPage() {
                     ))
                   )}
                 </select>
+                {selectedDoctor && !selectedDoctor.isAvailable && (
+                  <p
+                    style={{
+                      margin: '0.4rem 0 0',
+                      fontSize: '0.8rem',
+                      color: '#9F3A26',
+                    }}
+                  >
+                    {selectedDoctor.name} is currently marked unavailable.
+                  </p>
+                )}
               </div>
 
               <div>

@@ -61,7 +61,12 @@ export async function createAppointment(req, res, next) {
       'name specialization consultationFee'
     );
 
-    appointmentEvents.emit('appointment:booked', populated);
+    appointmentEvents.emit('appointment-booked', {
+      appointmentNo: populated.appointmentNo,
+      doctorName: populated.doctorId?.name || doctor.name,
+      date: populated.date,
+      timeSlot: populated.timeSlot,
+    });
 
     res.status(201).json({
       appointment: populated,

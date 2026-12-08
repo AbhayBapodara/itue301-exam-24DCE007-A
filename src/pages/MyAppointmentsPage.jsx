@@ -125,7 +125,7 @@ export default function MyAppointmentsPage() {
         </div>
       )}
 
-      {error && (
+      {error && appointments.length > 0 && (
         <div className="form-error" style={{ marginBottom: '1.25rem' }}>
           {error}
         </div>

@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import { connectDB } from './config/db.js';
 import { registerAppointmentListeners } from './listeners/appointmentListener.js';
+import { registerReminderListeners } from './listeners/reminderListener.js';
 import { globalErrorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import appointmentRoutes from './routes/appointmentRoutes.js';
@@ -15,7 +16,11 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+app.use(
+  cors({
+    exposedHeaders: ['X-Cache'],
+  })
+);
 app.use(express.json());
 app.use(requestLogger);
 
@@ -35,6 +40,7 @@ async function startServer() {
     await connectDB();
     await seedInitialData();
     registerAppointmentListeners();
+    registerReminderListeners();
 
     app.listen(PORT, () => {
       console.log(`[Server] MediSlot API running on http://localhost:${PORT}`);
